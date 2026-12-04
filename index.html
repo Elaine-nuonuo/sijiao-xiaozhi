@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="私教小智——AI 成长型运动私教助手：会解释依据、按反馈动态调整、安全边界可见。">
+  <title>私教小智 · AI 成长型运动私教</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">智</div>
+        <div class="brand-text">
+          <strong>私教小智</strong>
+          <span>AI 成长型运动私教</span>
+        </div>
+      </div>
+      <nav class="nav" id="nav"></nav>
+      <div class="side-foot" id="sideFoot"></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="top-left">
+          <div class="top-title" id="topTitle">首页</div>
+          <div class="top-sub" id="topSub">会解释依据、按反馈调整、敢说「请就医」的私教</div>
+        </div>
+        <div class="top-right" id="topRight"></div>
+      </header>
+      <div class="content" id="view"></div>
+      <footer class="foot-note">
+        私教小智 · 课程作品原型 · 数据存储于本机浏览器（localStorage）· 本产品不提供医疗诊断
+      </footer>
+    </main>
+  </div>
+
+  <div class="modal-root" id="modalRoot" aria-hidden="true">
+    <div class="modal-backdrop" data-action="close-modal"></div>
+    <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

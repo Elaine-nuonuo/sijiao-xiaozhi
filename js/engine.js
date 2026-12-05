@@ -106,6 +106,28 @@ window.ZX_ENGINE = (function () {
 
   function goalTemplates(goal) { return GOAL_TEMPLATES[goal] || GOAL_TEMPLATES['减脂']; }
 
+  function goalList(profile) {
+    if (profile && Array.isArray(profile.goals) && profile.goals.length) return profile.goals.slice();
+    if (profile && profile.goal) return [profile.goal];
+    return ['减脂'];
+  }
+
+  function primaryGoal(profile) { return goalList(profile)[0]; }
+
+  /* 多目标：把各目标的课次模板交替合并，保证每周都能覆盖到不同目标的训练重点 */
+  function combinedTemplates(profile) {
+    const gs = goalList(profile);
+    const lists = gs.map(function (g) { return goalTemplates(g); });
+    const max = lists.reduce(function (m, l) { return Math.max(m, l.length); }, 0);
+    const out = [];
+    for (let i = 0; i < max; i++) {
+      for (let g = 0; g < lists.length; g++) {
+        if (lists[g][i]) out.push(Object.assign({}, lists[g][i], { goal: gs[g] }));
+      }
+    }
+    return out.length ? out : goalTemplates('减脂');
+  }
+
   /* ---------------- 动作池 ---------------- */
   function buildPool(profile, mods) {
     const eq = allowedEquip(profile, mods);
@@ -168,9 +190,9 @@ window.ZX_ENGINE = (function () {
   }
 
   /* ---------------- 处方（组数/次数） ---------------- */
-  function prescribe(ex, profile, weekNum, mods) {
+  function prescribe(ex, profile, weekNum, mods, sessionGoal) {
     mods = mods || {};
-    const goal = profile.goal;
+    const goal = sessionGoal || primaryGoal(profile);
     const newbie = isNewbie(profile);
     const inten = mods.intensityFactor || 1;
 
@@ -251,7 +273,7 @@ window.ZX_ENGINE = (function () {
     const main = [];
     reqs.forEach(function (req) {
       const ex = pickOne(pool, req, joints, used);
-      if (ex) main.push({ ex: ex, inst: prescribe(ex, profile, weekNum, mods) });
+      if (ex) main.push({ ex: ex, inst: prescribe(ex, profile, weekNum, mods, template.goal) });
     });
 
     // 选热身 / 拉伸
@@ -305,11 +327,11 @@ window.ZX_ENGINE = (function () {
     const pool = buildPool(profile, mods);
     const times = clamp(parseInt(profile.sessionsPerWeek, 10) || 3, 1, 7);
     const weekdays = WEEKDAY_SETS[times] || WEEKDAY_SETS[3];
-    const templates = goalTemplates(profile.goal);
+    const templates = combinedTemplates(profile);
 
     const days = [];
     weekdays.forEach(function (wd, idx) {
-      const template = templates[idx % templates.length];
+      const template = templates[(idx + (weekNum - 1)) % templates.length];
       const ctx = { joints: joints, pool: pool, weekday: DAY_NAMES[wd] };
       days.push(buildDay(profile, template, weekNum, mods, ctx));
     });
@@ -322,7 +344,8 @@ window.ZX_ENGINE = (function () {
     const weeks = [];
     for (let w = 1; w <= 4; w++) weeks.push(buildWeek(profile, w, {}));
     return {
-      goal: profile.goal,
+      goal: primaryGoal(profile),
+      goals: goalList(profile),
       generatedAt: new Date().toISOString(),
       weeks: weeks
     };
@@ -606,6 +629,8 @@ window.ZX_ENGINE = (function () {
     exById: exById,
     kbById: kbById,
     isNewbie: isNewbie,
-    goalTemplates: goalTemplates
+    goalTemplates: goalTemplates,
+    goalList: goalList,
+    combinedTemplates: combinedTemplates
   };
 })();

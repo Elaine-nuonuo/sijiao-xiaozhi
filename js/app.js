@@ -34,7 +34,7 @@
 
   function defaultState() {
     return {
-      profile: null, plan: null,
+      profile: null, plan: null, planCount: 0,
       checkins: [], reviews: [], chat: [],
       view: 'home',
       uiWeek: 1, checkinWeek: 1, reviewWeek: 1,
@@ -52,6 +52,7 @@
     state.profile.goals = state.profile.goal ? [state.profile.goal] : [];
   }
   if (!NAV.some(function (n) { return n.id === state.view; })) state.view = 'home';
+  if (state.plan && !state.planCount) state.planCount = 1;
 
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
@@ -91,7 +92,10 @@
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 200);
   }
-  function level() { return E.levelOf(state.checkins.length); }
+  function completedSessions() {
+    return state.checkins.reduce(function (s, c) { return s + (parseInt(c.completed, 10) || 0); }, 0);
+  }
+  function level() { return E.levelOf(completedSessions()); }
   function goalsOf(p) {
     if (p && Array.isArray(p.goals) && p.goals.length) return p.goals;
     if (p && p.goal) return [p.goal];
@@ -100,6 +104,55 @@
   function goalLabel(p) {
     const g = goalsOf(p);
     return g.length ? g.join(' · ') : '—';
+  }
+  function startAt() {
+    if (state.profile && state.profile.createdAt) return state.profile.createdAt;
+    if (state.plan && state.plan.generatedAt) return state.plan.generatedAt;
+    let earliest = null;
+    state.checkins.forEach(function (c) {
+      const t = Date.parse(c.date);
+      if (!isNaN(t) && (earliest === null || t < earliest)) earliest = t;
+    });
+    return earliest === null ? null : new Date(earliest).toISOString();
+  }
+  function journeyDays() {
+    const s = startAt();
+    if (!s) return 1;
+    const a = new Date(s), b = new Date();
+    if (isNaN(a.getTime())) return 1;
+    const da = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+    const db = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+    const n = Math.floor((db - da) / 86400000) + 1;
+    return isNaN(n) ? 1 : Math.max(1, n);
+  }
+  function fmtDay(iso) {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  }
+  function weekCheckin(weekNo) {
+    return state.checkins.filter(function (c) { return c.week === weekNo; }).slice(-1)[0] || null;
+  }
+  function currentPlanWeek() {
+    if (!state.plan) return 1;
+    const len = state.plan.weeks.length || 1;
+    const g = state.plan.generatedAt ? new Date(state.plan.generatedAt) : null;
+    if (g && !isNaN(g.getTime())) {
+      return clamp(Math.floor((Date.now() - g.getTime()) / (7 * 86400000)) + 1, 1, len);
+    }
+    return clamp(state.checkinWeek || 1, 1, len);
+  }
+  function streakWeeks() {
+    if (!state.checkins.length) return 0;
+    const map = {};
+    state.checkins.forEach(function (c) { map[c.week] = c; });
+    const max = Math.max.apply(null, state.checkins.map(function (c) { return c.week; }));
+    let n = 0;
+    for (let w = max; w >= 1; w--) {
+      const c = map[w];
+      if (c && (parseInt(c.completed, 10) || 0) > 0) n++; else break;
+    }
+    return n;
   }
   function plannedOf(weekNo) {
     const w = state.plan && state.plan.weeks[weekNo - 1];
@@ -145,7 +198,7 @@
     }).join('');
 
     const lv = level();
-    const done = state.checkins.length;
+    const done = completedSessions();
     const pct = Math.min(100, Math.round(done / 16 * 100));
     $('#sideFoot').innerHTML =
       '<div class="level-card">' +
@@ -166,37 +219,121 @@
    * ============================================================ */
   function viewHome() {
     const p = state.profile;
-    const stats = state.plan ? E.planStats(state.plan) : null;
     const lv = level();
-    const exCount = D.exercises.length;
-    const kbCount = D.kb.length;
+    const n = completedSessions();
+    const jd = journeyDays();
+    const weekNo = currentPlanWeek();
+    const week = state.plan ? (state.plan.weeks[weekNo - 1] || state.plan.weeks[0]) : null;
+    const planned = week ? week.days.length : 0;
+    const cw = weekCheckin(weekNo);
+    const doneCount = cw ? clamp(parseInt(cw.completed, 10) || 0, 0, planned) : 0;
+    const rate = planned ? Math.round(doneCount / planned * 100) : 0;
+    const streak = streakWeeks();
+    const planCount = state.planCount || (state.plan ? 1 : 0);
+    const lvShort = lv.name.replace(/^Lv\.\d+\s*/, '');
+    const nextNeed = lv.lv === 1 ? Math.max(0, 6 - n) : (lv.lv === 2 ? Math.max(0, 16 - n) : 0);
+    const genAt = state.plan ? fmtDay(state.plan.generatedAt) : '';
 
-    const continueCard = (p && state.plan) ? (
-      '<div class="continue-card spread">' +
-        '<div>' +
-          '<div class="muted small">当前目标 · ' + esc(goalLabel(p)) + ' · ' + esc(lv.name) + '</div>' +
-          '<h3 style="margin-top:4px">你的 4 周计划已就绪</h3>' +
-          '<div class="muted small" style="margin-top:4px">共 ' + stats.sessions + ' 次训练 · 主训练动作 ' + stats.exercises + ' 个 · 依据覆盖 ' + stats.sourceCoverage + '%</div>' +
-        '</div>' +
-        '<div class="row">' +
-          '<button class="btn btn-primary" data-nav="plan">查看计划</button>' +
-          '<button class="btn" data-nav="checkin">去打卡</button>' +
-        '</div>' +
-      '</div>'
-    ) : '';
+    const journey = jd <= 1
+      ? '这是你和私教小智一起成长的第一天，继续保持节奏'
+      : '这是你和私教小智一起成长的第 <b>' + jd + '</b> 天，继续保持节奏';
 
-    const features = [
-      ['建', '结构化建档', '目标、器械、时间、身体限制一次采集，生成可驱动的训练档案。'],
-      ['据', '依据可追溯', '每条动作附「要领 / 常见错误 / 依据编号」，来源可点开核验，拒绝玄学。'],
-      ['调', '周复盘调整', '依据完成度、RPE 与疼痛信号进入受约束 ReAct 循环，滚动修订下周课表。'],
-      ['景', '场景自适应', '天气 / 器械条件变化时条件调用替代方案，出差也能不断档。'],
-      ['安', '安全护栏', '伤病信号触发硬规则拒答，停止建议并提示就医、导出记录。'],
-      ['长', '成长陪伴', 'Lv.1 入门 → Lv.2 进阶 → Lv.3 成熟，训练数据随使用积累而增值。']
-    ].map(function (f) {
-      return '<div class="feature-card"><div class="feature-ico">' + f[0] + '</div><h3>' + f[1] + '</h3><p>' + f[2] + '</p></div>';
-    }).join('');
+    const kpis =
+      '<div class="kpi-grid">' +
+        '<div class="kpi-card kpi-teal">' +
+          '<div class="kpi-ico">连</div>' +
+          '<div class="kpi-body"><span class="kpi-label">连续打卡</span>' +
+            '<div class="kpi-value"><b>' + streak + '</b><span>周</span></div>' +
+            '<span class="kpi-foot' + (streak > 0 ? ' up' : '') + '">' + (streak > 0 ? '已连续 ' + streak + ' 周完成训练' : '完成一次打卡即可开始累计') + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="kpi-card kpi-green">' +
+          '<div class="kpi-ico">率</div>' +
+          '<div class="kpi-body"><span class="kpi-label">本周完成度</span>' +
+            '<div class="kpi-value"><b>' + rate + '</b><span>%</span></div>' +
+            '<span class="kpi-foot' + (rate >= 100 ? ' up' : '') + '">' + (state.plan ? doneCount + ' / ' + planned + ' 次训练已完成' : '生成计划后开始统计') + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="kpi-card kpi-coral">' +
+          '<div class="kpi-ico">级</div>' +
+          '<div class="kpi-body"><span class="kpi-label">当前等级</span>' +
+            '<div class="kpi-value"><b class="lv">Lv.' + lv.lv + '</b></div>' +
+            '<span class="kpi-foot">' + esc(lvShort) + ' · ' + (nextNeed > 0 ? '距升级还差 ' + nextNeed + ' 次训练' : '已满级，保持节奏') + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="kpi-card kpi-amber">' +
+          '<div class="kpi-ico">生</div>' +
+          '<div class="kpi-body"><span class="kpi-label">计划生成</span>' +
+            '<div class="kpi-value"><b>' + planCount + '</b><span>次</span></div>' +
+            '<span class="kpi-foot">' + (state.plan ? (genAt ? '最近生成 ' + esc(genAt) : '计划已生成') : '尚未生成计划') + '</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    const WD = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    let weekStrip = '';
+    if (week) {
+      const byDay = {};
+      week.days.forEach(function (d) { byDay[d.weekday] = d; });
+      let ti = 0;
+      weekStrip = WD.map(function (wd) {
+        const d = byDay[wd];
+        if (!d) {
+          return '<div class="week-day rest"><div class="wd-name">' + wd + '</div><div class="wd-dot">—</div><div class="wd-tag">休息</div></div>';
+        }
+        const isDone = ti < doneCount;
+        ti++;
+        const tag = d.name.split('（')[0];
+        return '<div class="week-day ' + (isDone ? 'done' : 'train') + '">' +
+          '<div class="wd-name">' + wd + '</div>' +
+          '<div class="wd-dot">' + (isDone ? '✓' : '待') + '</div>' +
+          '<div class="wd-tag">' + esc(tag) + '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    const weekPanel =
+      '<div class="panel">' +
+        '<div class="panel-head">' +
+          '<div><h3>本周训练计划</h3><p>' + (week ? '第 ' + weekNo + ' 周 · 本周 ' + planned + ' 个训练日' : '生成计划后展示每周安排') + '</p></div>' +
+          '<button class="link-btn" data-nav="plan">查看完整课表 →</button>' +
+        '</div>' +
+        (week
+          ? '<div class="week-strip">' + weekStrip + '</div>' +
+            '<div class="week-foot"><span>已完成 ' + doneCount + ' / ' + planned + ' 次</span><button class="link-btn" data-nav="checkin">去打卡 →</button></div>'
+          : '<div class="week-empty">还没有训练计划。<br><button class="btn btn-primary btn-sm" style="margin-top:12px" data-nav="profile">去建档生成计划</button></div>') +
+      '</div>';
+
+    let node1 = 'gm-node', node2 = 'gm-node', node3 = 'gm-node';
+    let s1 = '1', s2 = '2', s3 = '3';
+    if (lv.lv > 1) { node1 += ' done'; s1 = '✓'; } else if (lv.lv === 1) { node1 += ' current'; }
+    if (lv.lv > 2) { node2 += ' done'; s2 = '✓'; } else if (lv.lv === 2) { node2 += ' current'; }
+    if (lv.lv === 3) { node3 += ' current'; }
+    const line1 = lv.lv >= 2 ? 100 : Math.round(n / 6 * 100);
+    const line2 = lv.lv >= 3 ? 100 : (lv.lv === 2 ? Math.round(Math.max(0, n - 6) / 10 * 100) : 0);
+    const tip = lv.lv === 1
+      ? '再完成 <b>' + nextNeed + '</b> 次训练，即可升级 Lv.2 进阶期'
+      : (lv.lv === 2
+        ? '再完成 <b>' + nextNeed + '</b> 次训练，即可升级 Lv.3 成熟期'
+        : '已达成 <b>Lv.3 成熟期</b>，继续保持节奏');
+
+    const growthPanel =
+      '<div class="panel">' +
+        '<div class="panel-head"><div><h3>成长进度</h3><p>每一步都算数</p></div></div>' +
+        '<div class="growth-mini">' +
+          '<div class="gm-levels">' +
+            '<div class="' + node1 + '"><span>' + s1 + '</span><b>Lv.1</b><small>入门期</small></div>' +
+            '<div class="gm-line"><i style="width:' + line1 + '%"></i></div>' +
+            '<div class="' + node2 + '"><span>' + s2 + '</span><b>Lv.2</b><small>进阶期</small></div>' +
+            '<div class="gm-line"><i style="width:' + line2 + '%"></i></div>' +
+            '<div class="' + node3 + '"><span>' + s3 + '</span><b>Lv.3</b><small>成熟期</small></div>' +
+          '</div>' +
+          '<div class="gm-tip">' + tip + '<br><span class="muted small">已累计 ' + n + ' 次训练打卡</span></div>' +
+        '</div>' +
+      '</div>';
 
     return '' +
+      '<div class="home-journey"><div class="journey-card"><span class="journey-dot"></span><span>' + journey + '</span></div></div>' +
       '<section class="hero">' +
         '<span class="hero-kicker">训练建档·解释依据·反馈调整·安全可见</span>' +
         '<h1>你的 AI 私教，<br><em>陪伴每一位运动小白成长</em></h1>' +
@@ -206,14 +343,8 @@
           '<button class="btn btn-ghost" data-nav="assistant">问小智</button>' +
         '</div>' +
       '</section>' +
-      continueCard +
-      '<div class="grid-cards">' + features + '</div>' +
-      '<div class="stat-strip">' +
-        '<div class="stat"><b>' + exCount + '</b><span>结构化动作库（含肌肉群 / 器械 / 难度标签）</span></div>' +
-        '<div class="stat"><b>' + kbCount + '</b><span>运动科学知识条目（RAG 依据）</span></div>' +
-        '<div class="stat"><b>' + state.checkins.length + '</b><span>已记录打卡</span></div>' +
-        '<div class="stat"><b>' + lv.name.replace('Lv.' + lv.lv + ' ', '') + '</b><span>当前成长阶段</span></div>' +
-      '</div>' +
+      kpis +
+      '<div class="dash-grid">' + weekPanel + growthPanel + '</div>' +
       '<div class="info-box" style="margin-top:18px">' +
         '<b>注意！</b>小智为您提供训练规划，但不提供医疗诊断。若您出现任何身体不适，请立即停止训练并就医。' +
       '</div>';
@@ -343,7 +474,8 @@
       experience: fd.get('experience') || '新手（0-6个月）',
       limitation: (fd.get('limitation') || '').trim(),
       noLimitation: !!fd.get('noLimitation'),
-      city: (fd.get('city') || '北京').trim() || '北京'
+      city: (fd.get('city') || '北京').trim() || '北京',
+      createdAt: (state.profile && state.profile.createdAt) || (state.plan && state.plan.generatedAt) || new Date().toISOString()
     };
     // 边界稳（测试用例8）：未填身体限制且未勾选「无」→ 主动追问，不臆断
     if (!profile.noLimitation && !profile.limitation) {
@@ -361,6 +493,7 @@
 
     state.profile = profile;
     state.plan = E.generatePlan(profile);
+    state.planCount = (state.planCount || 0) + 1;
     state.uiWeek = 1;
     state.checkinWeek = 1;
     state.reviewWeek = 1;
@@ -479,6 +612,7 @@
   function regenerate() {
     if (!state.profile) return;
     state.plan = E.generatePlan(state.profile);
+    state.planCount = (state.planCount || 0) + 1;
     state.uiWeek = 1;
     save();
     toast('已重新生成计划');
@@ -1040,6 +1174,7 @@
     const weeks = [];
     for (let w = 1; w <= 4; w++) weeks.push(E.buildWeek(state.profile, w, { bodyweightOnly: true }));
     state.plan = { goal: goalsOf(state.profile)[0], goals: goalsOf(state.profile), generatedAt: new Date().toISOString(), weeks: weeks };
+    state.planCount = (state.planCount || 0) + 1;
     state.uiWeek = 1;
     save();
     toast('已切换为徒手方案（出差模式）');

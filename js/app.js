@@ -187,9 +187,9 @@
 
     return '' +
       '<section class="hero">' +
-        '<span class="hero-kicker">会解释依据 · 按反馈调整 · 安全可见</span>' +
-        '<h1>你的 AI 私教，<br><em>练得明白、练得安全、练得持续</em></h1>' +
-        '<p>面向有长期规律运动意愿的成长型用户。小智根据你的目标、器械、时间与身体限制生成带依据的 4 周课表；每周依据打卡动态调整；遇到伤病信号会明确说「请就医」。</p>' +
+        '<span class="hero-kicker">训练建档·解释依据·反馈调整·安全可见</span>' +
+        '<h1>你的 AI 私教，<br><em>陪伴每一位运动小白成长</em></h1>' +
+        '<p>快来建立您的个人档案，形成专属运动课表吧！记得随时告诉我您的训练成果和训练感受哦，我将为您量身打造、调整运动方案。</p>' +
         '<div class="hero-actions">' +
           '<button class="btn btn-primary" data-nav="' + (p ? 'plan' : 'profile') + '">' + (p ? '查看我的计划' : '3 分钟开始建档') + '</button>' +
           '<button class="btn btn-ghost" data-nav="assistant">问小智</button>' +
@@ -204,7 +204,7 @@
         '<div class="stat"><b>' + lv.name.replace('Lv.' + lv.lv + ' ', '') + '</b><span>当前成长阶段</span></div>' +
       '</div>' +
       '<div class="info-box" style="margin-top:18px">' +
-        '<b>安全边界：</b>本产品只做训练建议，不提供医疗诊断。出现刺痛、放射性疼痛、麻木、肿胀、术后等信号时，会立即停止生成训练建议并建议你就医。' +
+        '<b>注意！</b>小智为您提供训练规划，但不提供医疗诊断。若您出现任何身体不适，请立即停止训练并就医。' +
       '</div>';
   }
 

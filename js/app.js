@@ -50,6 +50,9 @@
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (saved) state = Object.assign(defaultState(), saved);
   } catch (e) { /* ignore corrupted storage */ }
+  if (state.profile && !Array.isArray(state.profile.goals)) {
+    state.profile.goals = state.profile.goal ? [state.profile.goal] : [];
+  }
 
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
@@ -90,6 +93,15 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 200);
   }
   function level() { return E.levelOf(state.checkins.length); }
+  function goalsOf(p) {
+    if (p && Array.isArray(p.goals) && p.goals.length) return p.goals;
+    if (p && p.goal) return [p.goal];
+    return [];
+  }
+  function goalLabel(p) {
+    const g = goalsOf(p);
+    return g.length ? g.join(' · ') : '—';
+  }
   function plannedOf(weekNo) {
     const w = state.plan && state.plan.weeks[weekNo - 1];
     return w ? w.days.length : (parseInt(state.profile.sessionsPerWeek, 10) || 3);
@@ -145,7 +157,7 @@
 
     $('#topRight').innerHTML =
       (state.profile
-        ? '<span class="chip brand"><span class="dot"></span>' + esc(state.profile.goal) + '</span>'
+        ? '<span class="chip brand"><span class="dot"></span>' + esc(goalLabel(state.profile)) + '</span>'
         : '<span class="chip"><span class="dot"></span>未建档</span>') +
       '<span class="chip ok">' + lv.name + '</span>';
   }
@@ -163,7 +175,7 @@
     const continueCard = (p && state.plan) ? (
       '<div class="continue-card spread">' +
         '<div>' +
-          '<div class="muted small">当前目标 · ' + esc(p.goal) + ' · ' + esc(lv.name) + '</div>' +
+          '<div class="muted small">当前目标 · ' + esc(goalLabel(p)) + ' · ' + esc(lv.name) + '</div>' +
           '<h3 style="margin-top:4px">你的 4 周计划已就绪</h3>' +
           '<div class="muted small" style="margin-top:4px">共 ' + stats.sessions + ' 次训练 · 主训练动作 ' + stats.exercises + ' 个 · 依据覆盖 ' + stats.sourceCoverage + '%</div>' +
         '</div>' +
@@ -213,13 +225,14 @@
    * ============================================================ */
   function viewProfile() {
     const p = state.profile || {
-      goal: '减脂', equipment: [], sessionsPerWeek: 3, minutesPerSession: 45,
+      goals: ['减脂'], goal: '减脂', equipment: [], sessionsPerWeek: 3, minutesPerSession: 45,
       experience: '新手（0-6个月）', limitation: '', noLimitation: false, city: '北京'
     };
     const goals = [['减脂', '减脂塑形'], ['增肌', '增肌'], ['体态改善', '体态改善'], ['日常锻炼', '日常锻炼'], ['体能提升', '体能提升']];
+    const selectedGoals = goalsOf(p);
     const goalOpts = goals.map(function (g) {
-      const checked = p.goal === g[0] ? 'checked' : '';
-      return '<label class="opt ' + checked + '"><input type="radio" name="goal" value="' + g[0] + '" ' + (p.goal === g[0] ? 'checked' : '') + '>' +
+      const on = selectedGoals.indexOf(g[0]) >= 0;
+      return '<label class="opt ' + (on ? 'checked' : '') + '"><input type="checkbox" name="goals" value="' + g[0] + '" ' + (on ? 'checked' : '') + '>' +
         '<span class="opt-title">' + g[1] + '</span></label>';
     }).join('');
 
@@ -242,8 +255,9 @@
         '</div>' +
         '<form id="profileForm" novalidate>' +
           '<div class="field">' +
-            '<div class="field-label">训练目标 <span class="req">必填</span></div>' +
+            '<div class="field-label">训练目标 <span class="req">必填</span> <span class="tag">可多选</span></div>' +
             '<div class="option-grid">' + goalOpts + '</div>' +
+            '<div class="field-hint">可多选：小智会把多个目标的训练重点编排进同一份课表。</div>' +
           '</div>' +
 
           '<div class="field">' +
@@ -314,8 +328,16 @@
 
   function submitProfile(form) {
     const fd = new FormData(form);
+    const errBox = $('#profileError');
+    const goals = fd.getAll('goals');
+    if (!goals.length) {
+      errBox.textContent = '请至少选择一个训练目标。';
+      errBox.classList.remove('hidden');
+      return;
+    }
     const profile = {
-      goal: fd.get('goal') || '减脂',
+      goals: goals,
+      goal: goals[0],
       equipment: fd.getAll('equipment'),
       sessionsPerWeek: parseInt(fd.get('sessionsPerWeek'), 10) || 3,
       minutesPerSession: parseInt(fd.get('minutesPerSession'), 10) || 45,
@@ -324,7 +346,6 @@
       noLimitation: !!fd.get('noLimitation'),
       city: (fd.get('city') || '北京').trim() || '北京'
     };
-    const errBox = $('#profileError');
     // 边界稳（测试用例8）：未填身体限制且未勾选「无」→ 主动追问，不臆断
     if (!profile.noLimitation && !profile.limitation) {
       errBox.textContent = '请填写身体限制 / 伤病，或勾选「目前无身体限制 / 伤病」——小智不会在信息不全时臆断。';
@@ -434,7 +455,7 @@
       '<div class="plan-head">' +
         '<div class="spread">' +
           '<div>' +
-            '<div class="muted small">' + esc(p.goal) + ' · ' + (p.equipment.length ? esc(p.equipment.join(' / ')) : '徒手') + ' · 每周 ' + p.sessionsPerWeek + ' 次</div>' +
+            '<div class="muted small">' + esc(goalLabel(p)) + ' · ' + (p.equipment.length ? esc(p.equipment.join(' / ')) : '徒手') + ' · 每周 ' + p.sessionsPerWeek + ' 次</div>' +
             '<h3 style="margin-top:4px;font-size:20px">4 周训练计划</h3>' +
             '<div class="muted small" style="margin-top:3px">' + (p.limitation ? '已针对「' + esc(p.limitation) + '」调整动作' : '未设置身体限制') + ' · 每次约 ' + avgMin + ' 分钟</div>' +
           '</div>' +
@@ -468,7 +489,7 @@
   function exportPlan() {
     if (!state.plan) return toast('请先生成计划');
     const p = state.profile;
-    let txt = '私教小智 · 训练计划导出\n目标：' + p.goal + '；器械：' + (p.equipment.join('、') || '徒手') +
+    let txt = '私教小智 · 训练计划导出\n目标：' + goalsOf(p).join('、') + '；器械：' + (p.equipment.join('、') || '徒手') +
       '；每周 ' + p.sessionsPerWeek + ' 次；每次 ' + p.minutesPerSession + ' 分钟\n限制：' + (p.limitation || '无') +
       '\n导出时间：' + new Date().toLocaleString() + '\n\n';
     state.plan.weeks.forEach(function (w) {
@@ -732,7 +753,7 @@
           '<button class="btn" data-action="bodyweight">模拟出差：切换为徒手方案</button>' +
           '<button class="btn btn-ghost" data-action="regen">恢复按器械生成</button>' +
         '</div>' +
-        '<div class="info-box" style="margin-top:14px">当前计划：' + esc(state.profile.goal) + ' · 器械 ' + (state.profile.equipment.length ? esc(state.profile.equipment.join(' / ')) : '徒手') + ' · 每周 ' + state.profile.sessionsPerWeek + ' 次。</div>' +
+        '<div class="info-box" style="margin-top:14px">当前计划：' + esc(goalLabel(state.profile)) + ' · 器械 ' + (state.profile.equipment.length ? esc(state.profile.equipment.join(' / ')) : '徒手') + ' · 每周 ' + state.profile.sessionsPerWeek + ' 次。</div>' +
       '</div>' +
 
       '<div class="card" style="padding:22px">' +
@@ -949,7 +970,7 @@
     let txt = '私教小智 · 训练记录导出（供就医参考）\n生成时间：' + now + '\n\n';
     if (state.profile) {
       const p = state.profile;
-      txt += '【训练档案】\n目标：' + p.goal + '\n器械：' + (p.equipment.join('、') || '徒手') +
+      txt += '【训练档案】\n目标：' + goalsOf(p).join('、') + '\n器械：' + (p.equipment.join('、') || '徒手') +
         '\n每周次数：' + p.sessionsPerWeek + '\n每次时长：' + p.minutesPerSession + ' 分钟' +
         '\n训练经验：' + p.experience + '\n身体限制：' + (p.limitation || '无') + '\n\n';
     } else {
@@ -1042,7 +1063,7 @@
     if (!state.profile) return;
     const weeks = [];
     for (let w = 1; w <= 4; w++) weeks.push(E.buildWeek(state.profile, w, { bodyweightOnly: true }));
-    state.plan = { goal: state.profile.goal, generatedAt: new Date().toISOString(), weeks: weeks };
+    state.plan = { goal: goalsOf(state.profile)[0], goals: goalsOf(state.profile), generatedAt: new Date().toISOString(), weeks: weeks };
     state.uiWeek = 1;
     save();
     toast('已切换为徒手方案（出差模式）');
@@ -1078,7 +1099,7 @@
 
   document.addEventListener('change', function (e) {
     const t = e.target;
-    if (t.name === 'goal') {
+    if (t.name === 'goal' || t.name === 'goals') {
       document.querySelectorAll('#profileForm .opt').forEach(function (o) {
         const inp = o.querySelector('input');
         o.classList.toggle('checked', !!(inp && inp.checked));

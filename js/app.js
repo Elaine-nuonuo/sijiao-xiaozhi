@@ -1,6 +1,6 @@
 /* ============================================================
  * 私教小智 · 应用层
- * 视图：首页 / 建档 / 计划 / 打卡 / 周复盘 / 场景自适应 / 问小智 / 知识库
+ * 视图：首页 / 建档 / 计划 / 打卡 / 周复盘 / 场景自适应 / 问小智
  * 严格对应产品说明书 F1-F6 与验收三道防线：
  *   功能对（建档→排课→打卡→复盘）、边界稳（无器械/时间压缩/信息不全）、
  *   异常不崩（天气超时降级、检索不足信息不足、安全拒答）
@@ -19,8 +19,7 @@
     { id: 'checkin', label: '打卡反馈', ico: '卡' },
     { id: 'review', label: '周复盘', ico: '盘' },
     { id: 'adapt', label: '场景自适应', ico: '景' },
-    { id: 'assistant', label: '问小智', ico: '问' },
-    { id: 'knowledge', label: '知识库', ico: '库' }
+    { id: 'assistant', label: '问小智', ico: '问' }
   ];
 
   const VIEW_META = {
@@ -30,8 +29,7 @@
     checkin: { title: '打卡反馈', sub: '记录完成度、RPE 主观强度与疼痛信号' },
     review: { title: '周复盘', sub: '受约束 ReAct 循环：诊断 → 调整 → 下周修订课表' },
     adapt: { title: '场景自适应', sub: '天气 / 器械条件变化时，条件调用替代方案' },
-    assistant: { title: '问小智', sub: '基于知识库的检索问答，遇安全信号立即拒答' },
-    knowledge: { title: '知识库', sub: '每条训练依据可追溯到这里（RAG 来源）' }
+    assistant: { title: '问小智', sub: '基于知识库的检索问答，遇安全信号立即拒答' }
   };
 
   function defaultState() {
@@ -53,6 +51,7 @@
   if (state.profile && !Array.isArray(state.profile.goals)) {
     state.profile.goals = state.profile.goal ? [state.profile.goal] : [];
   }
+  if (!NAV.some(function (n) { return n.id === state.view; })) state.view = 'home';
 
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
@@ -119,7 +118,7 @@
     const view = $('#view');
     const fn = {
       home: viewHome, profile: viewProfile, plan: viewPlan, checkin: viewCheckin,
-      review: viewReview, adapt: viewAdapt, assistant: viewAssistant, knowledge: viewKnowledge
+      review: viewReview, adapt: viewAdapt, assistant: viewAssistant
     }[state.view] || viewHome;
     view.innerHTML = fn();
     if (state.view === 'profile') syncProfileToggles();
@@ -911,29 +910,6 @@
   }
 
   /* ============================================================
-   * 知识库
-   * ============================================================ */
-  function viewKnowledge() {
-    const items = D.kb.map(function (k) {
-      const hay = (k.id + ' ' + k.title + ' ' + k.content + ' ' + (k.keywords || []).join(' ')).toLowerCase();
-      return '<div class="kb-item" data-search="' + esc(hay) + '">' +
-        '<div class="kb-head"><span class="kb-id">' + esc(k.id) + '</span><h4>' + esc(k.title) + '</h4></div>' +
-        '<p>' + esc(k.content) + '</p>' +
-        '<div class="kb-src">来源：' + esc(k.source) + '</div>' +
-      '</div>';
-    }).join('');
-
-    return '<div class="card" style="overflow:hidden">' +
-      '<div style="padding:20px 22px 0">' +
-        '<div class="section-title">运动科学知识库</div>' +
-        '<div class="section-sub">共 ' + D.kb.length + ' 条。每条训练建议都可追溯到这里，这是「依据可追溯」的底座。</div>' +
-        '<input id="kbSearch" class="text-input kb-search" type="text" placeholder="搜索关键词，如：肩、膝盖、RPE、热身、增肌…">' +
-      '</div>' +
-      '<div id="kbList">' + items + '</div>' +
-    '</div>';
-  }
-
-  /* ============================================================
    * 安全护栏弹窗（F6）
    * ============================================================ */
   function openSafetyModal(safety) {
@@ -1088,13 +1064,6 @@
     if (t.name === 'minutesPerSession') { const o = $('#minOut'); if (o) o.textContent = t.value + ' 分钟'; }
     if (t.id === 'rpeInput') { const o = $('#rpeOut'); if (o) o.textContent = 'RPE ' + t.value; }
     if (t.id === 'weatherCity') state.weatherCity = t.value;
-    if (t.id === 'kbSearch') {
-      const q = t.value.trim().toLowerCase();
-      document.querySelectorAll('#kbList .kb-item').forEach(function (item) {
-        const hay = item.getAttribute('data-search') || '';
-        item.style.display = (!q || hay.indexOf(q) >= 0) ? '' : 'none';
-      });
-    }
   });
 
   document.addEventListener('change', function (e) {
